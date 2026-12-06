@@ -6,11 +6,10 @@ const nsoDialog = document.getElementById("NSO pieces");
 const ayo = document.getElementById("AYO 2026");
 const ayoDialog = document.getElementById("AYO pieces");
 const rondoFest = document.getElementById("RondoFest 2026");
-const rondoFestDialog = document.getElementById("RondoFest about");
 
 recording.addEventListener('click', () => {
-    window.open("https://www.youtube.com/watch?v=3g0j1k5J6xM", "_blank");
-});
+    window.open("https://youtu.be/omnOlnuYATU?si=aLioXoONv6D1Mw9G", "_blank");
+}); 
 
 mpyo.addEventListener('click', () => {
     mpyoDialog.showModal();
@@ -43,13 +42,7 @@ ayoDialog.addEventListener('click', (event) => {
 });
 
 rondoFest.addEventListener('click', () => {
-    rondoFestDialog.showModal();
-});
-
-rondoFestDialog.addEventListener('click', (event) => {
-    if (event.target === rondoFestDialog) {
-        rondoFestDialog.close();
-    }
+    window.open("https://youtu.be/psFL0TqrJ7k?si=k8giYrA059NaqYqX", "_blank");
 });
 
 document.addEventListener("DOMContentLoaded", function() {
@@ -147,10 +140,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const currentTimeEl = document.getElementById("current-time");
     const durationEl = document.getElementById("duration");
 
-    audio.volume = volumeBar.value;
-    let userPaused = false;
+    if (!audio) {
+        console.error("Missing <audio id='bg-music'> element.");
+        return;
+    }
 
-    // Format seconds into M:SS
+    if (volumeBar) {
+        audio.volume = volumeBar.value;
+    }
+
+    let userPaused = false;
+    let musicStarted = false;
+
     function formatTime(seconds) {
         if (isNaN(seconds)) return "0:00";
         const mins = Math.floor(seconds / 60);
@@ -158,57 +159,82 @@ document.addEventListener("DOMContentLoaded", () => {
         return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
     }
 
-    // Attempt autoplay; fallback to first click/keypress if browser blocks it
-    function startMusic() {
-        if (!userPaused && audio.paused) {
-            audio.play().then(() => {
-                playPauseBtn.textContent = "⏸";
-            }).catch(() => {
-                // Waiting for first user interaction
-            });
-        }
+    function cleanupStartListeners() {
+        window.removeEventListener("scroll", startMusic);
+        window.removeEventListener("wheel", startMusic);
+        document.removeEventListener("scroll", startMusic, true);
+        document.removeEventListener("click", startMusic);
+        document.removeEventListener("touchstart", startMusic);
     }
 
-    startMusic();
-    document.addEventListener("click", startMusic, { once: true });
-    document.addEventListener("keydown", startMusic, { once: true });
+    function startMusic() {
+        if (musicStarted || userPaused || !audio.paused) return;
+
+        audio.play().then(() => {
+            musicStarted = true;
+            if (playPauseBtn) playPauseBtn.textContent = "⏸";
+            cleanupStartListeners();
+        }).catch((err) => {
+            console.warn("Playback blocked or failed:", err);
+        });
+    }
+
+    // Listen on window, capturing inner scroll containers (true), wheel, click, and touch
+    window.addEventListener("scroll", startMusic, { passive: true });
+    window.addEventListener("wheel", startMusic, { passive: true });
+    document.addEventListener("scroll", startMusic, { passive: true, capture: true });
+    document.addEventListener("click", startMusic);
+    document.addEventListener("touchstart", startMusic, { passive: true });
 
     // Play / Pause Button
-    playPauseBtn.addEventListener("click", (e) => {
-        e.stopPropagation(); // Prevents triggering the document click fallback
-        if (audio.paused) {
-            audio.play();
-            playPauseBtn.textContent = "⏸";
-            userPaused = false;
-        } else {
-            audio.pause();
-            playPauseBtn.textContent = "▶";
-            userPaused = true;
-        }
-    });
+    if (playPauseBtn) {
+        playPauseBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (audio.paused) {
+                audio.play().then(() => {
+                    playPauseBtn.textContent = "⏸";
+                    userPaused = false;
+                    musicStarted = true;
+                    cleanupStartListeners();
+                }).catch((err) => {
+                    console.warn("Play button failed:", err);
+                });
+            } else {
+                audio.pause();
+                playPauseBtn.textContent = "▶";
+                userPaused = true;
+            }
+        });
+    }
 
-    // Update timeline as song plays
+    // Update timeline
     audio.addEventListener("timeupdate", () => {
-        if (audio.duration) {
+        if (audio.duration && seekBar && currentTimeEl) {
             seekBar.value = (audio.currentTime / audio.duration) * 100;
             currentTimeEl.textContent = formatTime(audio.currentTime);
         }
     });
 
-    // Load total track duration
+    // Load total duration
     audio.addEventListener("loadedmetadata", () => {
-        durationEl.textContent = formatTime(audio.duration);
-    });
-
-    // Scrub through the song
-    seekBar.addEventListener("input", () => {
-        if (audio.duration) {
-            audio.currentTime = (seekBar.value / 100) * audio.duration;
+        if (durationEl) {
+            durationEl.textContent = formatTime(audio.duration);
         }
     });
 
+    // Scrub timeline
+    if (seekBar) {
+        seekBar.addEventListener("input", () => {
+            if (audio.duration) {
+                audio.currentTime = (seekBar.value / 100) * audio.duration;
+            }
+        });
+    }
+
     // Adjust volume
-    volumeBar.addEventListener("input", () => {
-        audio.volume = volumeBar.value;
-    });
+    if (volumeBar) {
+        volumeBar.addEventListener("input", () => {
+            audio.volume = volumeBar.value;
+        });
+    }
 });
